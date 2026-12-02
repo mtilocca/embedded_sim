@@ -11,14 +11,31 @@
 #   * "zephyr-v4.4.0" has zephyr/module.yml and third_party_static/ (flatbuffers,
 #                     gemmlowp, ruy, kissfft headers) but older sources
 # Result: main + module.yml (3 lines, written below) + third_party_static/.
+# Both are pinned to exact commits because "main" moves. An existing checkout is
+# only completed (missing pieces added), never moved to another commit.
 set -euo pipefail
 here="$(cd "$(dirname "$0")/.." && pwd)"
-. "$here/scripts/env.sh"
-dir="${TFLM_DIR:-$HOME/zephyrproject/modules/lib/tflite-micro}"
+main_sha=585369ad71c31e7cebbee836a058d36f05cfa22b   # branch main
+static_sha=fcc760af130f3a595b5802cdebcc77461e54f382 # branch zephyr-v4.4.0
 fork=https://github.com/zephyrproject-rtos/tflite-micro
 
+if [ -z "${TFLM_DIR:-}" ]; then
+  [ -n "${ZEPHYR_BASE:-}" ] || . "$here/scripts/env.sh"
+  TFLM_DIR="$(dirname "$ZEPHYR_BASE")/modules/lib/tflite-micro"
+fi
+dir="$TFLM_DIR"
+
+# fetch_commit <dir> <sha>: shallow checkout of exactly one commit
+fetch_commit() {
+  git init -q "$1"
+  git -C "$1" fetch -q --depth 1 "$fork" "$2"
+  git -C "$1" checkout -q --detach FETCH_HEAD
+}
+
 if [ ! -d "$dir/.git" ]; then
-  git clone --depth 1 --branch main "$fork" "$dir"
+  fetch_commit "$dir" "$main_sha"
+elif [ "$(git -C "$dir" rev-parse HEAD)" != "$main_sha" ]; then
+  echo "warning: $dir is not at the pinned commit $main_sha" >&2
 fi
 if [ ! -f "$dir/zephyr/module.yml" ]; then
   mkdir -p "$dir/zephyr"
@@ -31,7 +48,7 @@ EOF
 fi
 if [ ! -d "$dir/third_party_static" ]; then
   tmp="$(mktemp -d)"
-  git clone --depth 1 --branch zephyr-v4.4.0 "$fork" "$tmp/old"
+  fetch_commit "$tmp/old" "$static_sha"
   cp -r "$tmp/old/third_party_static" "$dir/third_party_static"
   rm -rf "$tmp"
 fi

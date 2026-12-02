@@ -1,0 +1,19 @@
+name: Set up the python/ test environment
+description: python/.venv with CPU-only PyTorch and python/requirements-test.txt.
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@v7
+      id: python
+      with:
+        python-version: "3.12"
+        cache: pip
+        cache-dependency-path: python/requirements-test.txt
+
+    # Its own venv, kept apart from the Zephyr tooling; scripts/test.sh picks it up.
+    - shell: bash
+      run: |
+        "${{ steps.python.outputs.python-path }}" -m venv python/.venv
+        python/.venv/bin/pip install -q torch==2.15.0 --index-url https://download.pytorch.org/whl/cpu
+        python/.venv/bin/pip install -q -r python/requirements-test.txt

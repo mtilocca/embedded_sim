@@ -1,0 +1,81 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="embedded_sim logo: a microcontroller chip holding a small neural network above a vibration signal">
+  <title>embedded_sim</title>
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="38%" r="70%">
+      <stop offset="0%" stop-color="#33215c"/>
+      <stop offset="100%" stop-color="#150d2b"/>
+    </radialGradient>
+  </defs>
+
+  <!-- emblem -->
+  <circle cx="256" cy="256" r="248" fill="url(#bg)" stroke="#7c5cc4" stroke-width="5"/>
+  <circle cx="256" cy="256" r="232" fill="none" stroke="#463076" stroke-width="2"/>
+
+  <!-- chip pins -->
+  <g fill="#9d8cc4">
+    <rect x="167" y="78" width="18" height="40" rx="4"/>
+    <rect x="167" y="334" width="18" height="40" rx="4"/>
+    <rect x="207" y="78" width="18" height="40" rx="4"/>
+    <rect x="207" y="334" width="18" height="40" rx="4"/>
+    <rect x="247" y="78" width="18" height="40" rx="4"/>
+    <rect x="247" y="334" width="18" height="40" rx="4"/>
+    <rect x="287" y="78" width="18" height="40" rx="4"/>
+    <rect x="287" y="334" width="18" height="40" rx="4"/>
+    <rect x="327" y="78" width="18" height="40" rx="4"/>
+    <rect x="327" y="334" width="18" height="40" rx="4"/>
+    <rect x="108" y="137" width="40" height="18" rx="4"/>
+    <rect x="364" y="137" width="40" height="18" rx="4"/>
+    <rect x="108" y="177" width="40" height="18" rx="4"/>
+    <rect x="364" y="177" width="40" height="18" rx="4"/>
+    <rect x="108" y="217" width="40" height="18" rx="4"/>
+    <rect x="364" y="217" width="40" height="18" rx="4"/>
+    <rect x="108" y="257" width="40" height="18" rx="4"/>
+    <rect x="364" y="257" width="40" height="18" rx="4"/>
+    <rect x="108" y="297" width="40" height="18" rx="4"/>
+    <rect x="364" y="297" width="40" height="18" rx="4"/>
+  </g>
+
+  <!-- microcontroller package -->
+  <rect x="136" y="106" width="240" height="240" rx="22" fill="#14b8a6"/>
+  <path d="M136 132 L136 128 A22 22 0 0 1 158 106 L354 106 A22 22 0 0 1 376 128 L376 132 Z" fill="#5eead4"/>
+  <rect x="158" y="128" width="196" height="196" rx="12" fill="#100b1c" stroke="#0b6b61" stroke-width="6"/>
+  <circle cx="177" cy="147" r="6" fill="#a3e635"/>
+
+  <!-- neural network on the die -->
+  <g stroke="#6b5a99" stroke-width="3" stroke-linecap="round">
+    <line x1="196" y1="180" x2="256" y2="162"/>
+    <line x1="196" y1="180" x2="256" y2="203"/>
+    <line x1="196" y1="180" x2="256" y2="249"/>
+    <line x1="196" y1="180" x2="256" y2="290"/>
+    <line x1="196" y1="226" x2="256" y2="162"/>
+    <line x1="196" y1="226" x2="256" y2="203"/>
+    <line x1="196" y1="226" x2="256" y2="249"/>
+    <line x1="196" y1="226" x2="256" y2="290"/>
+    <line x1="196" y1="272" x2="256" y2="162"/>
+    <line x1="196" y1="272" x2="256" y2="203"/>
+    <line x1="196" y1="272" x2="256" y2="249"/>
+    <line x1="196" y1="272" x2="256" y2="290"/>
+    <line x1="256" y1="162" x2="316" y2="203"/>
+    <line x1="256" y1="162" x2="316" y2="249"/>
+    <line x1="256" y1="203" x2="316" y2="203"/>
+    <line x1="256" y1="203" x2="316" y2="249"/>
+    <line x1="256" y1="249" x2="316" y2="203"/>
+    <line x1="256" y1="249" x2="316" y2="249"/>
+    <line x1="256" y1="290" x2="316" y2="203"/>
+    <line x1="256" y1="290" x2="316" y2="249"/>
+  </g>
+  <polyline points="196,226 256,203 316,249" fill="none" stroke="#a3e635" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="196" cy="180" r="12" fill="#e4dcff" stroke="#100b1c" stroke-width="4"/>
+  <circle cx="196" cy="226" r="12" fill="#a3e635" stroke="#100b1c" stroke-width="4"/>
+  <circle cx="196" cy="272" r="12" fill="#e4dcff" stroke="#100b1c" stroke-width="4"/>
+  <circle cx="256" cy="162" r="12" fill="#e4dcff" stroke="#100b1c" stroke-width="4"/>
+  <circle cx="256" cy="203" r="12" fill="#a3e635" stroke="#100b1c" stroke-width="4"/>
+  <circle cx="256" cy="249" r="12" fill="#e4dcff" stroke="#100b1c" stroke-width="4"/>
+  <circle cx="256" cy="290" r="12" fill="#e4dcff" stroke="#100b1c" stroke-width="4"/>
+  <circle cx="316" cy="203" r="12" fill="#e4dcff" stroke="#100b1c" stroke-width="4"/>
+  <circle cx="316" cy="249" r="12" fill="#a3e635" stroke="#100b1c" stroke-width="4"/>
+
+  <!-- vibration signal the network listens to -->
+  <polyline points="120,420 152,420 165,409 178,431 191,420 214,420 227,396 241,444 255,402 268,434 280,420 306,420 319,409 333,431 346,420 392,420"
+            fill="none" stroke="#a3e635" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

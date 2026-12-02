@@ -1,170 +1,98 @@
-# embedded_sim
+<p align="center">
+  <img src="docs/img/logo.svg" width="190" alt="embedded_sim logo: a microcontroller chip holding a small neural network above a vibration signal">
+</p>
 
-A portable Zephyr (C++17) application that runs real-time "simulation" modules
-(sensors, SCADA, robotics, pumps) on two boards, publishes their data over
-MQTT and a WebSocket, and hosts its own web UI **inside the firmware**, so a
-flashed board works on any network or HIL rig without a server. All simulation
-runs in real wall-clock time (no accelerated cycles). The same source tree builds
-unchanged for two very different Wi-Fi boards; only per-board config differs.
+<h1 align="center">embedded_sim</h1>
+
+<p align="center">
+  <a href="https://github.com/mtilocca/embedded_sim/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/mtilocca/embedded_sim/ci.yml?logo=github&label=CI"></a>
+  <a href="docs/"><img alt="docs" src="https://img.shields.io/badge/docs-Markdown-2e7d32"></a>
+  <img alt="C++" src="https://img.shields.io/badge/C%2B%2B-17-d2691e">
+  <img alt="TypeScript" src="https://img.shields.io/badge/web%20UI-TypeScript%20%C2%B7%20Vite-0277bd">
+  <br>
+  <img alt="Zephyr" src="https://img.shields.io/badge/Zephyr-4.5.0--rc1-7b1fa2">
+  <img alt="MCU" src="https://img.shields.io/badge/MCU-STM32U575%20%C2%B7%20ESP32-0277bd">
+  <img alt="Wi-Fi" src="https://img.shields.io/badge/Wi--Fi-ST67W611M1%20%C2%B7%20native-558b2f">
+  <img alt="telemetry" src="https://img.shields.io/badge/telemetry-MQTT%20%C2%B7%20WebSocket-455a64">
+  <br>
+  <img alt="AI" src="https://img.shields.io/badge/AI-TFLite%20Micro%20%C2%B7%20CMSIS--NN-d2691e">
+  <img alt="model" src="https://img.shields.io/badge/model-int8%20CNN%20%C2%B7%209%20KB-7b1fa2">
+  <img alt="inference" src="https://img.shields.io/badge/inference-6.3%20ms%20on%20STM32U575-558b2f">
+  <img alt="accuracy" src="https://img.shields.io/badge/accuracy-94.9%25%20held--out%20load-f9a825">
+  <img alt="stage" src="https://img.shields.io/badge/stage-research%20preview-f9a825">
+</p>
+
+<p align="center"><b>Real-time device simulation with embedded AI: one Zephyr C++ application on STM32 and ESP32 that serves its own web UI and streams telemetry over MQTT and WebSocket.</b></p>
+
+embedded_sim runs simulation modules in real wall-clock time on a microcontroller, each in its own periodic
+thread, and publishes what they measure. The web UI is stored **inside the firmware**, so a flashed board shows
+live data without a server. On the STM32U5, the `bearing_ai` simulation replays real vibration recordings and
+classifies bearing condition **on the chip** with an int8 CNN trained in [`python/`](python/README.md).
+Think "a field device with a neural network, simulated on a development board".
+
+> [!NOTE]
+> **Research preview.** Wi-Fi, the real-time core, MQTT, the web UI and the bearing AI have been run on real
+> boards. The `scada`, `robotics` and `pumps` simulations are empty skeletons, and `sensors` emits a placeholder
+> signal. There is no TLS or login: use it on an isolated LAN only. See [Verification status](#verification-status).
+
+**Author:** Mario Tilocca &nbsp;·&nbsp; **[Full documentation →](docs/)**
+
+---
+
+## Why embedded_sim
+
+- **One source tree, two boards.** Application code is shared; what differs between the STM32 and the ESP32 lives in Zephyr's board support and a small `boards/<board>.conf` fragment (see [portability](docs/architecture.md#11-portability)). The AI simulation is the exception: it runs on the STM32 only.
+- **Real time, not simulated time.** Each simulation runs on drift-free absolute deadlines; jitter, execution time and overruns are measured on the target and published.
+- **The board is the server.** HTTP, live WebSocket and the UI come from the firmware; MQTT to a broker is there for history and dashboards.
+- **Embedded AI, end to end.** Dataset, training, int8 export, generated C sources, on-device inference and a live UI tab are all in this repository.
+- **Small and inspectable.** The model uses three TFLite operators, and the [walkthrough](docs/embedded-ai.md) records each design choice and what went wrong.
+
+---
+
+## Key Capabilities
+
+- ✅ **Real-time core** — one periodic thread per simulation, drift-free deadlines, missed deadlines skipped and counted
+- ✅ **Two targets** — NUCLEO-U575ZI-Q with X-NUCLEO-67W61M1 (Wi-Fi coprocessor over SPI) and ESP32-DevKitC (native Wi-Fi)
+- ✅ **Telemetry bus** — simulations publish once; the MQTT and WebSocket sinks each get a copy without blocking them
+- ✅ **MQTT client** — username/password, auto-reconnect, retained status and Last Will
+- ✅ **Device-hosted web UI** — Overview, Charts, Bearing AI, Real-time, Console and Settings tabs, embedded gzip files in flash
+- ✅ **Live WebSocket** — up to 4 viewers; MQTT over WebSocket as an optional second source
+- ✅ **Bearing condition AI (STM32U5)** — int8 1-D CNN on TensorFlow Lite Micro with CMSIS-NN kernels, fault type and anomaly score
+- ✅ **Reproducible ML pipeline** — PyTorch training, ONNX and int8 `.tflite` export, evaluation figures, generated firmware sources
+- ✅ **Kconfig-selected simulations** — add a module by implementing one C++ interface
+- ✅ **Secrets kept out of git** — Wi-Fi and MQTT credentials live in a gitignored `secrets.conf`
 
 | Target | Board | Wi-Fi | Static IP | Device id |
 |--------|-------|-------|-----------|-----------|
 | `stm32` | NUCLEO-U575ZI-Q + X-NUCLEO-67W61M1 shield | ST67W611M1 coprocessor over SPI | 192.168.1.45 | `stm32-01` |
 | `esp32` | ESP32-DevKitC (procpu) | native on-chip Wi-Fi | 192.168.1.44 | `esp32-01` |
 
-Open `http://192.168.1.45/` or `http://192.168.1.44/` for the live UI
-(Overview, Charts, Real-time, Console, Settings; see the [tour](docs/web.md#tour-of-the-ui)).
+```mermaid
+flowchart LR
+    subgraph MCU["Board: STM32 or ESP32"]
+        sims["Simulations<br/>periodic RT threads"] --> bus["Telemetry bus"]
+        bus --> mqttc["MQTT client"]
+        bus --> ws["WebSocket"]
+        http["HTTP server<br/>UI files in flash"]
+    end
+    mqttc --> broker[("MQTT broker")]
+    ws --> browser["Browser UI"]
+    http --> browser
+    broker -. "optional: MQTT over WebSocket" .-> browser
+```
 
 ![Overview tab of the web UI](docs/img/ui-overview.png)
 
-> **Status (what works, verified on hardware)**
-> - Wi-Fi on both boards, static IPs, secrets kept out of git.
-> - Real-time core (`core/rt`): per-sim periodic threads, drift-free deadlines,
->   jitter/overrun stats (logged and published).
-> - MQTT telemetry to the local Mosquitto (auth, auto-reconnect, last-will status).
-> - Device-hosted web UI + live WebSocket on both boards; MQTT-over-WebSocket as
->   an optional second source.
-> - **Embedded AI (STM32U5):** `bearing_ai` runs an int8 CNN on TensorFlow Lite Micro that
->   classifies bearing condition from vibration data, trained in `python/`,
->   verified on hardware (6.3 ms per inference), live in the "Bearing AI" UI tab.
->   See [Embedded AI](#embedded-ai-bearing-condition-on-the-stm32u5) below.
-> - Not yet built: the `scada`, `robotics`, `pumps` models (empty skeletons; `sensors`
->   emits a placeholder `demo_temp`), TLS, secure boot, OTA, the `utils/` codegen.
->   What exists is documented with diagrams in [docs/architecture.md](docs/architecture.md);
->   the proposed next steps are in [docs/roadmap.md](docs/roadmap.md).
+More diagrams: [docs/architecture.md](docs/architecture.md). Every tab: [UI tour](docs/web.md#tour-of-the-ui).
 
-## Repository layout
-
-```
-embedded_sim/
-├── main.cpp               # boot: Wi-Fi, init sims, start RT runner + sinks, report timing
-├── core/
-│   ├── simulation.h       # Simulation interface: name/init/step(Tick)/period_ms/priority
-│   ├── registry.*         # list of sims enabled via Kconfig
-│   └── rt/                # real-time runner: periodic thread per sim, jitter/overrun stats
-├── net/
-│   ├── wifi.*             # board-independent Wi-Fi join + static IPv4
-│   ├── telemetry.*        # bus: sims publish(), MQTT/WebSocket sinks consume
-│   ├── mqtt/              # topic builders, JSON payloads, reconnecting client
-│   └── ws/                # HTTP service (embedded UI files) + WebSocket fan-out
-├── web/                   # frontend (TypeScript + Vite) -> dist/ -> embedded in firmware
-│   └── fallback/          # tiny built-in page used when web/dist is not built
-├── sims/                  # one directory per simulation domain (Kconfig-selected)
-│   ├── sensors/ scada/ robotics/ pumps/
-│   ├── bearing_ai/        # embedded AI: TFLite Micro bearing-condition classifier (STM32)
-│   │   └── gen/           # GENERATED by python/gen_firmware.py (model C array, replay windows)
-│   └── webserver/         # starts the HTTP/WebSocket server (net/ws)
-├── python/                # ML pipeline: dataset, training, evaluation, int8 export (own README)
-├── boards/                # per-board Kconfig fragments (auto-applied by Zephyr)
-├── scripts/               # env, build, flash, monitor, web-build, web-dev
-├── docs/                  # architecture, mqtt, web, stm32-wifi
-├── Kconfig  prj.conf  CMakeLists.txt
-├── secrets.conf.example   # template: Wi-Fi + MQTT credentials
-└── secrets.conf           # real credentials (gitignored, chmod 600)
-```
-
-## Architecture
-
-`main()` joins Wi-Fi, `init()`s every enabled simulation once, starts the sinks and
-hands the sims to the real-time core (`core/rt`). Each simulation runs in its own
-thread at its own `period_ms()`/`priority()`, on drift-free absolute deadlines, in
-real wall-clock time. `step(const rt::Tick&)` gets the actual start time and the
-nominal `dt`. Overruns skip missed deadlines (counted, never queued); per-task
-jitter/exec stats are logged and published every `SIM_STATS_PERIOD_S`.
-Simulations publish measurements through the **telemetry bus**; they never talk
-to MQTT or the web UI directly.
-
-### Data path
-
-```mermaid
-flowchart TD
-    subgraph MCU["Board: STM32 or ESP32"]
-        sims["Simulations<br/>periodic RT threads"] -->|"publish"| bus["Telemetry bus<br/>non-blocking fan-out"]
-        rtstats["RT stats"] --> bus
-        bus --> mqttc["MQTT client thread"]
-        bus --> wsthread["WebSocket thread"]
-        httpsrv["HTTP server<br/>UI files from flash"]
-    end
-    mqttc -->|"MQTT topics"| broker[("Mosquitto 1883")]
-    broker --> telegraf["Telegraf, planned"]
-    telegraf --> influx[("InfluxDB")]
-    influx --> grafana["Grafana"]
-    broker -->|"WebSocket 9001, optional"| browser["Browser UI"]
-    wsthread -->|"live frames over /ws"| browser
-    httpsrv -->|"index.html, app.js, app.css"| browser
-```
-
-The browser merges the device WebSocket (always available) with the optional broker
-feed, dropping duplicates by device uptime. Details: [docs/mqtt.md](docs/mqtt.md),
-[docs/web.md](docs/web.md).
-
-### Components
-
-```mermaid
-flowchart TD
-    subgraph App["Application (board independent)"]
-        main["main.cpp<br/>boot + tick loop"]
-        reg["core/registry<br/>enabled() list"]
-        iface["core/simulation.h<br/>Simulation interface"]
-        wifi["net/wifi<br/>wifi_connect()"]
-        subgraph Sims["sims/ (Kconfig-selected)"]
-            sen["sensors"]
-            sca["scada"]
-            rob["robotics"]
-            pum["pumps"]
-            web["webserver<br/>(HTTP + WebSocket)"]
-        end
-    end
-    subgraph Zephyr["Zephyr RTOS"]
-        netstack["Networking: sockets, TCP/IP, net_mgmt"]
-        kernel["Kernel: threads, timers, logging"]
-    end
-    main --> reg --> Sims
-    Sims -. implements .-> iface
-    main --> wifi --> netstack
-    web --> netstack
-    main --> kernel
-```
-
-### Boot and run-time flow
-
-```mermaid
-sequenceDiagram
-    participant M as main()
-    participant W as net::wifi_connect
-    participant Z as Zephyr net_mgmt
-    participant R as sim::enabled()
-    participant S as Simulation[i]
-    M->>M: log "embedded_sim on BOARD"
-    opt CONFIG_SIM_WIFI
-        M->>W: wifi_connect(30 s)
-        W->>Z: set static IPv4 (if configured)
-        W->>Z: NET_REQUEST_WIFI_CONNECT (SSID/PSK)
-        Z-->>W: NET_EVENT_L4_CONNECTED
-        W-->>M: 0 (or timeout: continue offline)
-    end
-    M->>R: enabled()
-    loop each sim
-        M->>S: init()
-    end
-    loop each sim at its period_ms()
-        M->>S: step(now_ms)
-    end
-```
-
-Adding a simulation: implement `sim::Simulation` in `sims/<name>/<name>.cpp`,
-expose a `Simulation &<name>()` factory, add a `CONFIG_SIM_<NAME>` option in
-`Kconfig`, and register it in `core/registry.cpp` and `sims/CMakeLists.txt`.
+---
 
 ## Embedded AI: bearing condition on the STM32U5
 
-The `bearing_ai` simulation runs a neural network **on the microcontroller**. A scripted
-machine cycles through healthy / inner-race / ball / outer-race bearing conditions; every
-100 ms the sim replays a real accelerometer window, normalises it, and classifies it with
-an int8 1-D CNN on TensorFlow Lite Micro (CMSIS-NN kernels, Cortex-M33). Class
-probabilities, an anomaly score (`1 - P(normal)`), the ground truth and the inference time
-are published through the normal telemetry bus (MQTT + WebSocket) as `bearing_ai/*` signals
-and shown live in the **Bearing AI** tab.
+A scripted machine cycles through healthy, inner-race, ball and outer-race bearing conditions. Every 100 ms the
+`bearing_ai` simulation replays a recorded accelerometer window (the board has no accelerometer), normalises it
+and classifies it on the microcontroller. Class probabilities, an anomaly score (`1 - P(normal)`), the ground
+truth and the inference time go out through the normal telemetry bus.
 
 ![Bearing AI tab running live on the NUCLEO-U575ZI-Q](docs/img/ui-bearing-ai-dark.png)
 
@@ -187,121 +115,110 @@ flowchart LR
 |---|---|
 | Anomaly detection AUROC (healthy vs any fault) | 1.000 |
 | Fault-type accuracy, int8 model | 94.9 % (float32: 95.4 %) |
-| Weakest class | inner race: 79 % recall (21 % called `ball`) |
-| Model | 5,548 params, 183 k MACs, 8.8 KiB int8 |
-| On the STM32U575 | 6.3 ms per inference, 4 KiB tensor arena, 445 KB flash (21 %) / 177 KB RAM (23 %) in total |
+| Weakest class | inner race: 79 % recall (the rest mostly called `ball`) |
+| Model | 5,548 parameters, 183 k MACs, 9 KB int8 (9,008 bytes) |
+| On the STM32U575 | 6.3 ms per inference, 4 KiB tensor arena in use |
+| Whole firmware on the STM32U575 | 445 KB flash (21 %), 177 KB RAM (23 %) |
 
-Full methodology, confusion matrix, ROC and caveats: [python/README.md](python/README.md).
-A step-by-step explanation of how it was built: [docs/embedded-ai.md](docs/embedded-ai.md).
+Methodology, confusion matrix, ROC and caveats: [python/README.md](python/README.md).
+How it was built, step by step: [docs/embedded-ai.md](docs/embedded-ai.md).
 
-One-time setup, then the usual build (the AI sim is on for the `stm32` target only):
+---
 
-```sh
-scripts/setup-tflm.sh            # fetch TensorFlow Lite Micro as a Zephyr module
-scripts/web-build.sh && scripts/build.sh stm32 -p always && scripts/flash.sh stm32
+## Verification status
+
+| Area | Status |
+|------|--------|
+| Wi-Fi with static IPs, real-time core, MQTT, web UI and WebSocket | run on both boards |
+| Bearing AI inference and its UI tab | run on the NUCLEO-U575ZI-Q; not available on the ESP32 |
+| Model accuracy | evaluated on a PC on the held-out 3 hp load; the int8 and float32 models agree on 99.45 % of windows |
+| Model on other machines, sensors or unseen fault sizes | **not tested**: CWRU is a clean lab benchmark |
+| `scada`, `robotics`, `pumps` | empty skeletons |
+| TLS, login, secure boot, OTA | not built |
+
+This is a demonstration of the on-device pipeline, not a validated maintenance product. How the automated unit,
+smoke and integration tests work, and what they cover, is described in [docs/testing.md](docs/testing.md).
+
+---
+
+## Quick Start
+
+You need a Zephyr 4.5.0-rc1 workspace in `~/zephyrproject`, the Zephyr SDK, Node.js 18 or newer and the flashing
+tool for your board. Details are in [docs/building.md](docs/building.md).
+
+> [!WARNING]
+> On the STM32, the Wi-Fi shield first needs a one-time coprocessor firmware flash that **permanently locks the
+> module**. Read [docs/stm32-wifi.md](docs/stm32-wifi.md) before doing it.
+
+```bash
+git clone https://github.com/mtilocca/embedded_sim.git && cd embedded_sim
+
+# Wi-Fi and MQTT credentials (gitignored)
+cp secrets.conf.example secrets.conf && chmod 600 secrets.conf   # then edit it
+
+scripts/setup-tflm.sh               # once, STM32 only: fetch TensorFlow Lite Micro
+scripts/web-build.sh                # frontend -> web/dist, embedded at the next firmware build
+scripts/build.sh stm32 -p always    # or: esp32
+scripts/flash.sh stm32
+scripts/monitor.sh stm32            # serial console, 115200
+# open http://192.168.1.45/         (esp32: http://192.168.1.44/)
 ```
 
-## Portability
+The IP addresses and the MQTT broker address (`192.168.1.147`) are defaults for the author's LAN; override them
+for yours ([configuration](docs/building.md#configuration-kconfig)). Something not working? See
+[troubleshooting](docs/troubleshooting.md).
 
-Application code never mentions a specific chip. Everything that differs lives
-in Zephyr's board support plus a small `boards/<board>.conf` fragment, so the
-same `net::wifi_connect()` drives both a native Wi-Fi radio and an SPI
-coprocessor through Zephyr's common `wifi_mgmt` API.
+Tests (see [docs/testing.md](docs/testing.md)):
 
-```mermaid
-flowchart TB
-    code["Shared C++ code<br/>main, core, net, sims"]
-    kconf["Kconfig + prj.conf<br/>(common options)"]
-    sec["secrets.conf<br/>(SSID / PSK)"]
-    code --- kconf
-    kconf --> bsel{"west build -b ..."}
-    sec --> bsel
-    bsel -->|"nucleo_u575zi_q<br/>+ SHIELD=x_nucleo_67w61m1"| stm["boards/nucleo_u575zi_q.conf<br/>IP .45, ST67 driver tuning"]
-    bsel -->|"esp32_devkitc/esp32/procpu"| esp["boards/esp32_devkitc_procpu.conf<br/>IP .44"]
-    stm --> fw1["build/stm32/zephyr.elf"]
-    esp --> fw2["build/esp32/zephyr.elf"]
+```bash
+scripts/test.sh unit                # or: smoke | integration | all
 ```
 
-### Wi-Fi path on each board
+---
 
-```mermaid
-flowchart TD
-    api["net::wifi_connect()<br/>Zephyr wifi_mgmt API"]
-    subgraph STM32["NUCLEO-U575ZI-Q"]
-        mcu["STM32U575 host<br/>runs TCP/IP stack (T02 profile)"]
-        drv["st67w611m1 driver"]
-        ncp["ST67W611M1 NCP<br/>(radio, fw v2.0.106)"]
-        mcu --> drv -- "SPI" --> ncp
-    end
-    subgraph ESP["ESP32-DevKitC"]
-        esp["ESP32 procpu<br/>native Wi-Fi driver + radio"]
-    end
-    api --> mcu
-    api --> esp
-    ncp -- 2.4 GHz --> ap(["Access point"])
-    esp -- 2.4 GHz --> ap
+## Repository Layout
+
+```
+core/          # Simulation interface, registry, real-time runner
+net/           # Wi-Fi, telemetry bus, MQTT client, HTTP + WebSocket
+sims/          # Simulation modules (sensors, bearing_ai, webserver; scada/robotics/pumps skeletons)
+web/           # TypeScript + Vite dashboard, embedded in the firmware
+python/        # Bearing model: data, training, evaluation, int8 export
+boards/        # Per-board Kconfig fragments
+scripts/       # Setup, build, flash, monitor, web and test scripts
+tests/         # Automated tests
+docs/          # Documentation
 ```
 
-Both radios are 2.4 GHz only, so the access point must broadcast the SSID on
-that band.
+| Document | Contents |
+|----------|----------|
+| [Architecture](docs/architecture.md) | diagrams: data path, boot, real-time core, threads, portability, memory |
+| [Building](docs/building.md) | prerequisites, build and flash, Kconfig options, adding a simulation |
+| [Troubleshooting](docs/troubleshooting.md) | symptoms and causes |
+| [STM32 Wi-Fi](docs/stm32-wifi.md) | one-time coprocessor firmware setup |
+| [MQTT](docs/mqtt.md) · [Web UI](docs/web.md) | topic and payload convention, WebSocket protocol, UI tour |
+| [Embedded AI](docs/embedded-ai.md) · [ML pipeline](python/README.md) | how the model was built, and its results |
+| [Testing](docs/testing.md) | test levels and CI |
+| [Roadmap](docs/roadmap.md) | proposed next steps and open questions |
 
-## Build, flash, monitor
+---
 
-Prerequisites: a Zephyr workspace at `~/zephyrproject` with an `env.sh` (sourced
-by `scripts/env.sh`), the Zephyr SDK, `west`, and `pyocd` (STM32) / the ESP32
-tooling.
+## Roadmap
 
-```sh
-cp secrets.conf.example secrets.conf      # edit SSID/PSK + MQTT user/password; chmod 600
-scripts/web-build.sh                      # frontend -> web/dist (needs: sudo apt install nodejs npm)
-scripts/build.sh stm32 -p always          # or: esp32
-scripts/flash.sh stm32                    # STM32 via pyocd, ESP32 via west flash
-scripts/monitor.sh stm32                  # serial console, 115200 (ACM0 / USB0)
-# open http://192.168.1.45/  (esp32: 192.168.1.44)
-```
+### Completed
+- [x] Wi-Fi on both boards with static IPs, secrets kept out of git
+- [x] Real-time core with jitter and overrun statistics
+- [x] Telemetry bus, MQTT client and topic convention
+- [x] Device-hosted web UI with live WebSocket
+- [x] Embedded AI: bearing-condition CNN on TensorFlow Lite Micro (STM32U5)
+- [x] Unit, smoke and integration test levels with a CI workflow ([docs/testing.md](docs/testing.md))
 
-`secrets.conf` is passed as an extra Kconfig file and is gitignored. Keep it
-out of version control.
+### Next
+- [ ] Input-processing codegen (`utils/`): Modbus list to YAML and C++ header
+- [ ] Real simulation models, pumps first
+- [ ] Telegraf to InfluxDB to Grafana pipeline
+- [ ] UI-to-device commands (`/set`)
+- [ ] TLS (MQTTS, HTTPS, WSS)
+- [ ] Secure boot and OTA updates
 
-### Configuration (Kconfig)
-
-| Option | Default | Meaning |
-|--------|---------|---------|
-| `SIM_SENSORS/SCADA/ROBOTICS/PUMPS` | off (sensors on in `prj.conf`) | enable a simulation |
-| `SIM_BEARING_AI`, `SIM_BEARING_AI_DWELL_S` | on for `stm32` only, 15 | embedded-AI bearing sim (needs `scripts/setup-tflm.sh`), seconds per health condition |
-| `SIM_WEBSERVER` | on for both boards | device-hosted UI + WebSocket (needs `SIM_WIFI`) |
-| `SIM_WEBSERVER_PORT`, `SIM_WS_MAX_CLIENTS`, `SIM_WS_QUEUE_LEN` | 80, 3, 16 | HTTP port, viewers, queue |
-| `SIM_DEFAULT_PERIOD_MS` | 100 | default period (a sim can override `period_ms()`) |
-| `SIM_MAX_TASKS`, `SIM_TASK_STACK_SIZE` | 8, 2048 | simulation thread slots / stack |
-| `SIM_STATS_PERIOD_S` | 10 | log real-time stats (0 = off) |
-| `SIM_MQTT`, `SIM_MQTT_BROKER/PORT/USER/PASSWORD` | on for both boards, 192.168.1.147:1883 | MQTT telemetry, see [docs/mqtt.md](docs/mqtt.md) |
-| `SIM_DEVICE_ID` | per board | device segment in topics and MQTT client id |
-| `SIM_WEBSERVER_PORT` | 80 | TCP port |
-| `SIM_WIFI`, `SIM_WIFI_SSID`, `SIM_WIFI_PSK` | off | join a network at boot (empty PSK = open) |
-| `SIM_STATIC_IPV4`, `SIM_GATEWAY_IPV4`, `SIM_NETMASK_IPV4` | -, 192.168.1.1, 255.255.255.0 | static addressing (empty = DHCP) |
-
-## STM32 one-time setup: Wi-Fi coprocessor firmware
-
-The X-NUCLEO-67W61M1 shield must run the **T02** firmware profile (TCP/IP on the
-host), NCP fw >= v2.0.106, or Zephyr logs `Did not receive ST67 init over
-signal` / `no Wi-Fi interface`. See [docs/stm32-wifi.md](docs/stm32-wifi.md).
-The flash **permanently locks the module (eFuses)**. It can be done without
-STM32CubeProgrammer using `st-flash` for the host-side binaries and ST's
-bundled `QConn_Flash_Cmd-ubuntu` for the NCP.
-
-## Troubleshooting
-
-| Symptom | Cause |
-|---------|-------|
-| `joining` fails / no connection | `secrets.conf` still has `CHANGE_ME`, or the SSID is not on 2.4 GHz |
-| `st67w611m1_spi: Failed to process SPI: -77` | NCP lacks T02 firmware; flash it (above) |
-| `no Wi-Fi interface` | shield driver did not start (same as above) or `SHIELD` not set; use `scripts/build.sh` |
-| `CONNACK refused: 5` / broker log `not authorised` | wrong `SIM_MQTT_USER/PASSWORD` in `secrets.conf` (check it is not placeholder text) |
-| Mosquitto container restarts, `Unable to open pwfile` | `passwd` must be owned by uid 1883: `sudo chown 1883:1883 ~/stack/mosquitto/config/passwd` |
-| ESP32 build: `region dram0_0_seg overflowed` | embedded web files must be `static const` in `net/ws/service.c` (non-const copies them into RAM); inspect with `ninja -C build/esp32 ram_report` |
-| `connection lost (-11)` every ~15 s | `mqtt_live()` returns `-EAGAIN` when no ping is due; it is not an error (fixed in `net/mqtt/client.cpp`) |
-| ESP32 intermittently unreachable (`No route to host`) | Wi-Fi modem sleep drops ARP/TCP; `ESP32_WIFI_STA_POWER_SAVE_NONE=y` is set in the board conf |
-| Browser: Broker chip stays red | Mosquitto has no WebSocket listener on 9001, see [docs/web.md](docs/web.md); the Device chip is independent |
-| UI is the tiny fallback page | `web/dist` was not built when the firmware was built: run `scripts/web-build.sh`, then rebuild |
-| Web UI hangs or loads only sometimes (ping works, curl works) | browsers hold parallel keep-alive connections plus the WebSocket; `HTTP_SERVER_MAX_CLIENTS=6` and a 3 s inactivity timeout are set in `prj.conf` to avoid running out of slots |
-| UI loads from a second device/tab but shows no data (Device chip red or flapping) | Zephyr allows only 1 WebSocket by default (`WEBSOCKET_MAX_CONTEXTS`); set to 8 in `prj.conf`, up to 4 viewers (`SIM_WS_MAX_CLIENTS`), the newest evicts the oldest |
+Order, reasoning and open questions: [docs/roadmap.md](docs/roadmap.md).

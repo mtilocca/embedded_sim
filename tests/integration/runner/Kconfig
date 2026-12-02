@@ -1,0 +1,6 @@
+config TEST_SELECT_TELEMETRY
+	bool
+	default y
+	select SIM_TELEMETRY
+
+rsource "../../../Kconfig"

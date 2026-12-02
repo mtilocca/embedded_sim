@@ -1,0 +1,9 @@
+tests:
+  embedded_sim.integration.bearing_ai:
+    tags: integration
+    # Needs the TFLite Micro module (scripts/setup-tflm.sh). No "modules:" filter
+    # on purpose: a missing module must fail the run, not silently skip the test.
+    platform_allow:
+      - native_sim/native/64
+    integration_platforms:
+      - native_sim/native/64

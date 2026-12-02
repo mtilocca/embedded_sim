@@ -35,6 +35,7 @@ export interface LogEntry {
 
 const HISTORY = 600;
 const LOG_MAX = 300;
+const DUP_WINDOW_MS = 10_000;
 const ROOT = 'embedded_sim';
 
 export const signals = new Map<string, Sig>();
@@ -82,6 +83,7 @@ export function ingest(topic: string, text: string, source: Source): void {
   } catch {
     return;
   }
+  if (typeof p !== 'object' || p === null) return;
 
   if (parts.length === 3 && parts[2] === 'status') {
     devices.set(parts[1], {
@@ -101,7 +103,8 @@ export function ingest(topic: string, text: string, source: Source): void {
     }
     const t = Number(p.t ?? 0);
     // Same sample arriving via both sources (same device uptime): keep one.
-    if (t > 0 && t <= s.t) return;
+    // An uptime far in the past is not a late copy but a rebooted device.
+    if (t > 0 && t <= s.t && s.t - t < DUP_WINDOW_MS) return;
     s.value = p.v;
     s.unit = typeof p.u === 'string' ? p.u : '';
     s.quality = typeof p.q === 'string' ? p.q : 'good';

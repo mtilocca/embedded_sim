@@ -10,3 +10,8 @@ python/__pycache__/
 python/bearing/__pycache__/
 python/.venv-install.log
 python/data/__pycache__/
+
+# tests (scripts/test.sh writes to build/test/)
+__pycache__/
+.pytest_cache/
+twister-out*/

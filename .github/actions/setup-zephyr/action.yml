@@ -1,0 +1,38 @@
+name: Set up Zephyr
+description: Python, host build tools and the pinned Zephyr workspace (scripts/ci/setup-zephyr.sh), cached.
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@v7
+      with:
+        python-version: "3.12"
+        cache: pip
+        cache-dependency-path: scripts/ci/setup-zephyr.sh
+
+    - name: Host build tools
+      shell: bash
+      run: |
+        sudo apt-get update -q
+        sudo apt-get install -y -q --no-install-recommends ninja-build gperf device-tree-compiler ccache
+
+    - name: Cache the Zephyr workspace
+      uses: actions/cache@v6
+      with:
+        path: ~/zephyr-ws
+        key: zephyr-ws-${{ runner.os }}-${{ hashFiles('scripts/ci/setup-zephyr.sh', 'scripts/setup-tflm.sh') }}
+
+    - name: Cache compiler output
+      uses: actions/cache@v6
+      with:
+        path: ~/.cache/ccache
+        key: ccache-${{ runner.os }}-${{ github.job }}-${{ strategy.job-index }}-${{ github.run_id }}
+        restore-keys: ccache-${{ runner.os }}-${{ github.job }}-${{ strategy.job-index }}-
+
+    # Idempotent: on a cache hit it only installs the Python requirements.
+    - name: Zephyr workspace (pinned) and TFLite Micro
+      shell: bash
+      run: |
+        scripts/ci/setup-zephyr.sh "$HOME/zephyr-ws"
+        echo "ZEPHYR_BASE=$HOME/zephyr-ws/zephyr" >> "$GITHUB_ENV"
+        echo "CCACHE_DIR=$HOME/.cache/ccache" >> "$GITHUB_ENV"

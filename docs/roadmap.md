@@ -14,6 +14,8 @@ flowchart LR
         d3["Telemetry bus"]
         d4["MQTT client + topic and payload convention"]
         d5["Device-hosted web UI + WebSocket"]
+        d6["Embedded AI: bearing CNN<br/>(STM32U5)"]
+        d7["Tests and CI"]
     end
     subgraph next["Next"]
         n1["utils/ codegen<br/>(modbus list to YAML + header)"]
@@ -25,7 +27,6 @@ flowchart LR
         l1["net/tls: MQTTS, HTTPS, WSS"]
         l2["security/secureboot"]
         l3["security/ota"]
-        l4["Tests and CI"]
     end
     done --> n1 --> n2
     done --> n3
@@ -34,7 +35,6 @@ flowchart LR
     d4 --> l1
     l1 --> l3
     l2 --> l3
-    n2 --> l4
 ```
 
 Order of work, with the reason for it:
@@ -48,7 +48,8 @@ Order of work, with the reason for it:
 | 5 | TLS | `net/tls` | MQTTS, then HTTPS/WSS; a prerequisite for a trustworthy OTA |
 | 6 | Secure boot | `security/secureboot` | signed images, per board |
 | 7 | OTA | `security/ota` | needs secure boot and TLS first |
-| 8 | Tests and CI | `tests/` | host-side tests for payload, runner maths, codegen |
+
+Tests and CI are in place, see [testing.md](testing.md); the codegen of step 1 will need its own tests.
 
 ## 2. Step 1: input processing (`utils/`)
 
@@ -191,4 +192,3 @@ Open questions:
 | `mosquitto.sh` | re-running `install` drops the WebSocket port 9001 mapping |
 | MQTT sample drops | publish `dropped()` counts as an `rt` signal |
 | Weak MQTT password | `embedded_sim` uses a trivial password; change it before exposing the broker |
-| Tests | host-side unit tests (`native_sim`) for payload formatting and the runner's deadline arithmetic |

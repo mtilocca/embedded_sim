@@ -1,0 +1,170 @@
+name: CI
+
+# Every test step is a call to scripts/test.sh, so any job can be reproduced
+# locally with the command in its "run:" line (docs/testing.md).
+# No job needs the CWRU dataset, hardware or secrets.
+on:
+  push:
+    branches: [master, "ci/**"]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  ZEPHYR_SDK_VERSION: "1.0.1"
+
+jobs:
+  # ------------------------------------------------------------------ unit ----
+  unit-cpp:
+    name: Unit / C++ (ztest on native_sim)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      ZEPHYR_TOOLCHAIN_VARIANT: host # native_sim only needs the runner's gcc
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup-zephyr
+      - run: scripts/test.sh unit cpp
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: twister-unit
+          path: build/test/twister-unit/**/*.log
+
+  unit-python:
+    name: Unit / Python (pytest)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup-ml-python
+      - run: scripts/test.sh unit python
+
+  unit-web:
+    name: Unit / Web (typecheck + vitest)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: scripts/test.sh unit web
+
+  # ----------------------------------------------------------- integration ----
+  integration-cpp:
+    name: Integration / C++ (ztest on native_sim)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      ZEPHYR_TOOLCHAIN_VARIANT: host
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup-zephyr
+      - run: scripts/test.sh integration cpp
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: twister-integration
+          path: build/test/twister-integration/**/*.log
+
+  integration-app:
+    name: Integration / App on native_sim with MQTT + web client
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      ZEPHYR_TOOLCHAIN_VARIANT: host
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup-zephyr
+      - uses: ./.github/actions/setup-ml-python # the harness compares with LiteRT
+      - run: scripts/test.sh integration app
+
+  integration-python:
+    name: Integration / Python (committed model + training pipeline)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup-ml-python
+      - run: scripts/test.sh integration python
+
+  # ----------------------------------------------------------------- smoke ----
+  smoke-web:
+    name: Smoke / Web bundle build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: scripts/test.sh smoke web
+
+  smoke-native:
+    name: Smoke / Boot on native_sim
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      ZEPHYR_TOOLCHAIN_VARIANT: host
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup-zephyr
+      - run: scripts/test.sh smoke native
+
+  smoke-firmware:
+    name: Smoke / Firmware build (${{ matrix.target }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: stm32
+            toolchain: arm-zephyr-eabi
+          - target: esp32
+            toolchain: xtensa-espressif_esp32_zephyr-elf
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - uses: ./.github/actions/setup-zephyr
+      - name: Cache the Zephyr SDK
+        id: sdk
+        uses: actions/cache@v6
+        with:
+          path: ~/zephyr-sdk
+          key: zephyr-sdk-${{ runner.os }}-${{ env.ZEPHYR_SDK_VERSION }}-${{ matrix.toolchain }}
+      - name: Install the Zephyr SDK
+        if: steps.sdk.outputs.cache-hit != 'true'
+        working-directory: ${{ env.ZEPHYR_BASE }}
+        run: >
+          west sdk install --version "$ZEPHYR_SDK_VERSION" --install-dir "$HOME/zephyr-sdk"
+          --gnu-toolchains ${{ matrix.toolchain }} --no-hosttools
+          --personal-access-token "${{ github.token }}"
+      - name: Web UI (embedded into the firmware)
+        run: scripts/test.sh smoke web
+      - name: Cross-build
+        run: |
+          export ZEPHYR_SDK_INSTALL_DIR="$HOME/zephyr-sdk"
+          scripts/test.sh smoke ${{ matrix.target }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: firmware-${{ matrix.target }}
+          path: |
+            build/${{ matrix.target }}/zephyr/zephyr.elf
+            build/${{ matrix.target }}/zephyr/zephyr.bin
+            build/${{ matrix.target }}/zephyr/zephyr.hex
+          if-no-files-found: error

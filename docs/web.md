@@ -18,7 +18,7 @@ Same shape as an MQTT message, so both sources are handled identically:
 ```
 
 Status is sent every second as a heartbeat. Up to `SIM_WS_MAX_CLIENTS` (4) browsers can watch at once; a new viewer evicts the oldest one when the table is full. Browser -> device commands are not implemented yet (planned: `.../set`).
-If a sample arrives from both sources, duplicates are dropped by device-uptime `t`.
+If a sample arrives from both sources, duplicates are dropped by device-uptime `t`. Only an uptime less than 10 s behind the newest one counts as a duplicate; anything older means the device rebooted and is accepted.
 
 ## Firmware
 
@@ -29,6 +29,8 @@ If a sample arrives from both sources, duplicates are dropped by device-uptime `
 ## Frontend (`web/`, TypeScript + Vite, deps: uPlot, mqtt.js)
 
 ## Tour of the UI
+
+The screenshots other than Bearing AI were taken before that tab was added.
 
 Screenshots of the page served by the STM32 (`http://192.168.1.45/`) with the
 optional broker source enabled, so it shows both boards. The **Device** chip is
@@ -49,6 +51,15 @@ One live chart per numeric signal, kept for the last 600 samples. The placeholde
 shifted by their boot time.
 
 ![Charts tab: two sine-wave traces, one per board](img/ui-charts.png)
+
+### Bearing AI
+
+Live view of the on-device classifier (STM32 only): ground truth against prediction,
+anomaly score, class probabilities, inference time and vibration RMS. The `bearing_ai`
+signals are shown here instead of on Overview and Charts. Background:
+[embedded-ai.md](embedded-ai.md#6-the-ui).
+
+![Bearing AI tab](img/ui-bearing-ai.png)
 
 ### Real-time
 
@@ -77,7 +88,7 @@ section below for the broker side.
 
 ![Settings tab: MQTT broker form with enabled checked and ws://192.168.1.147:9001](img/ui-settings.png)
 
-Tabs (details above): Overview (live tiles), Charts (one per signal), Real-time (task jitter/exec/overruns), Console (raw frames, filter/pause), Settings (optional broker).
+Tabs (details above): Overview (live tiles), Charts (one per signal), Bearing AI, Real-time (task jitter/exec/overruns), Console (raw frames, filter/pause), Settings (optional broker).
 
 ```sh
 sudo apt install -y nodejs npm      # once

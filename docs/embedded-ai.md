@@ -249,7 +249,7 @@ phase the prediction flickers between `inner` and `ball`, exactly what the 79 % 
 | Use your own sensor data | replace `data.py` loading; keep the 512-sample window and the z-score, or change `WIN` everywhere |
 | Run on a live sensor | replace the window-bank read in `step()` with an ADC/IMU DMA buffer; the rest stays |
 | Slow down / speed up the demo | `CONFIG_SIM_BEARING_AI_DWELL_S` |
-| Port to the ESP32 | TFLM supports Xtensa; enable `SIM_BEARING_AI` in the ESP32 conf (untested; mind the 86 % DRAM use noted in the roadmap) |
+| Port to the ESP32 | not supported as is: `SIM_BEARING_AI` depends on `CPU_CORTEX_M` (or `ARCH_POSIX` for host tests). TFLM supports Xtensa, so extend that dependency in `Kconfig` and enable it in the ESP32 conf (untested; mind the 86 % DRAM use noted in the [roadmap](roadmap.md#8-smaller-items)) |
 | Make inference faster | the 6.3 ms is slow for 183 k MACs because the kernels are `k x 1` with 1 input channel; try a spectral input (FFT, then a dense net) or check the board clock and CMSIS-NN use |
 
 ## 8. What was *not* done (so you know the boundaries)

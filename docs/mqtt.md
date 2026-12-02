@@ -9,7 +9,7 @@ embedded_sim/<device>/status                state      QoS0, retained; also the 
 ```
 
 - `<device>`: `CONFIG_SIM_DEVICE_ID` (`stm32-01`, `esp32-01`). Also the MQTT client id.
-- `<sim>`: `sensors`, `scada`, `robotics`, `pumps`, or the reserved `rt` (real-time task health).
+- `<sim>`: `sensors`, `bearing_ai`, `scada`, `robotics`, `pumps`, or the reserved `rt` (real-time task health).
 - `<signal>`: one measurement, e.g. `demo_temp`, `pump1_flow`, `rt/..._jitter_max`.
 - Segments: lowercase `[a-z0-9_-]`, never `/ + #` or spaces. Max 15 / 23 chars for sim / signal.
 - One topic per signal, so Influx/Grafana get tags straight from the topic and a UI can subscribe to just what it shows.
@@ -26,6 +26,10 @@ embedded_sim/<device>/status                state      QoS0, retained; also the 
 | `u` | unit, optional |
 | `q` | `good` / `uncertain` / `bad` |
 | `t` | device uptime in ms. No RTC on the boards, so ingestion stamps wall-clock time |
+
+`bearing_ai` (STM32 only) publishes `p_normal`, `p_inner`, `p_ball`, `p_outer`,
+`anomaly_score`, `predicted_class`, `true_class`, `infer_us` and `vib_rms`, see
+[embedded-ai.md](embedded-ai.md#5-firmware-the-bearing_ai-simulation).
 
 Status: `{"state":"online","board":"nucleo_u575zi_q","uptime_ms":1234}`; the Last Will publishes `"state":"offline"`.
 
